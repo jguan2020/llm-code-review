@@ -1,12 +1,12 @@
-from typing import Optional
-
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+
+from storage import SubmissionRecord, SubmissionStore
 
 
 router = APIRouter()
 
-_current_submission: Optional["CodeSubmission"] = None
+_store = SubmissionStore()
 
 
 class CodeSubmission(BaseModel):
@@ -21,8 +21,8 @@ async def health_check() -> dict[str, str]:
 
 @router.post("/codesubmit")
 async def submit_code(submission: CodeSubmission) -> dict[str, str | int | bool]:
-    global _current_submission
-    _current_submission = submission
+    record = SubmissionRecord(language=submission.language, code=submission.code)
+    _store.save(record)
     # Echo back basic info for now
     return {
         "language": submission.language,
@@ -33,9 +33,10 @@ async def submit_code(submission: CodeSubmission) -> dict[str, str | int | bool]
 
 @router.get("/codesubmit")
 async def retrieve_code() -> dict[str, str]:
-    if _current_submission is None:
+    current = _store.get_latest()
+    if current is None:
         raise HTTPException(status_code=404, detail="No submission stored")
 
     return {
-        "code": _current_submission.code,
+        "code": current.code,
     }
